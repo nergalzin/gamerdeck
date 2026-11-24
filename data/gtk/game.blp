@@ -1,7 +1,7 @@
 using Gtk 4.0;
 using Adw 1;
 
-template $Game: Box {
+template $GameWidget: Box {
   orientation: vertical;
   halign: center;
   valign: start;
@@ -51,6 +51,34 @@ template $Game: Box {
         }
       }
 
+      [overlay]
+      Button platform_button {
+        visible: false;
+        halign: start;
+        valign: end;
+        margin-start: 6;
+        margin-bottom: 56;
+
+        styles [
+          "circular",
+          "osd",
+          "platform-badge",
+        ]
+      }
+
+      [overlay]
+      Button protondb_button {
+        visible: false;
+        halign: end;
+        valign: end;
+        margin-end: 6;
+        margin-bottom: 56;
+
+        styles [
+          "protondb-badge",
+        ]
+      }
+
       Button cover_button {
         name: "cover_button";
         overflow: hidden;
@@ -98,6 +126,7 @@ template $Game: Box {
 
 menu game_options {
   section {
+    item (_("Details"), "app.show_game_details")
     item (_("Edit"), "app.edit_game")
     item (_("Hide"), "app.hide_game")
     item (_("Remove"), "app.remove_game")
@@ -106,6 +135,7 @@ menu game_options {
 
 menu hidden_game_options {
   section {
+    item (_("Details"), "app.show_game_details")
     item (_("Edit"), "app.edit_game")
     item (_("Unhide"), "app.hide_game")
     item (_("Remove"), "app.remove_game")

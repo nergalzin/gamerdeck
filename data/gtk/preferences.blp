@@ -16,9 +16,51 @@ template $CartridgesPreferences: Adw.PreferencesDialog {
         title: _("Exit After Launching Games");
       }
 
+      Adw.SwitchRow show_continue_playing_switch {
+        title: _("Continue Playing");
+        subtitle: _("Show the recently played games row in the library");
+      }
+
       Adw.SwitchRow cover_launches_game_switch {
         title: _("Cover Image Launches Game");
         subtitle: _("Swaps the behavior of the cover image and the play button");
+      }
+    }
+
+    Adw.PreferencesGroup controller_group {
+      title: _("Controller");
+
+      Adw.ComboRow hints_mode_row {
+        title: _("Button Hints");
+        subtitle: _("Show what each controller button does at the bottom of the window");
+        model: StringList {
+          strings [
+            _("While Using a Controller"),
+            _("Always"),
+            _("Never"),
+          ]
+        };
+      }
+
+      Adw.ComboRow hints_style_row {
+        title: _("Button Style");
+        subtitle: _("The symbols of the hints");
+        model: StringList {
+          strings [
+            _("Same as the Controller in Use"),
+            _("Xbox"),
+            _("PlayStation"),
+          ]
+        };
+      }
+    }
+
+    Adw.PreferencesGroup online_group {
+      title: _("Online");
+
+      Adw.SwitchRow protondb_switch {
+        title: _("ProtonDB Ratings");
+        subtitle: _("Show how well games run on Linux. The Steam ID or title of each game is sent to Steam and ProtonDB");
       }
     }
 
@@ -28,6 +70,31 @@ template $CartridgesPreferences: Adw.PreferencesDialog {
       Adw.SwitchRow high_quality_images_switch {
         title: _("High Quality Images");
         subtitle: _("Save game covers losslessly at the cost of storage");
+      }
+    }
+
+    Adw.PreferencesGroup updates_group {
+      title: _("Updates");
+      visible: false;
+
+      Adw.ActionRow update_row {
+        title: _("Update Gamerdeck");
+        subtitle: _("Download the newest version from GitHub and install it");
+        activatable-widget: update_button;
+
+        [suffix]
+        Adw.Spinner update_spinner {
+          visible: false;
+          valign: center;
+          width-request: 24;
+          height-request: 24;
+        }
+
+        [suffix]
+        Button update_button {
+          label: _("Update");
+          valign: center;
+        }
       }
     }
 
@@ -134,6 +201,33 @@ template $CartridgesPreferences: Adw.PreferencesDialog {
 
         Adw.SwitchRow lutris_import_flatpak_switch {
           title: _("Import Flatpak Games");
+        }
+      }
+
+      Adw.ExpanderRow faugus_expander_row {
+        title: _("Faugus");
+        show-enable-switch: true;
+
+        [prefix]
+        Image {
+          icon-name: "faugus-source-symbolic";
+        }
+
+        Adw.ActionRow faugus_data_action_row {
+          title: _("Install Location");
+
+          Button faugus_data_file_chooser_button {
+            icon-name: "folder-symbolic";
+            valign: center;
+
+            styles [
+              "flat"
+            ]
+          }
+
+          styles [
+            "property"
+          ]
         }
       }
 

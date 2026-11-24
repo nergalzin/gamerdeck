@@ -11,6 +11,18 @@
     <key name="cover-launches-game" type="b">
       <default>false</default>
     </key>
+    <key name="show-continue-playing" type="b">
+      <default>true</default>
+    </key>
+    <key name="hints-mode" type="s">
+      <default>"auto"</default>
+    </key>
+    <key name="hints-style" type="s">
+      <default>"auto"</default>
+    </key>
+    <key name="protondb" type="b">
+      <default>true</default>
+    </key>
     <key name="high-quality-images" type="b">
       <default>false</default>
     </key>
@@ -67,6 +79,12 @@
     </key>
     <key name="itch-location" type="s">
       <default>"~/.var/app/io.itch.itch/config/itch/"</default>
+    </key>
+    <key name="faugus" type="b">
+      <default>true</default>
+    </key>
+    <key name="faugus-location" type="s">
+      <default>"~/.local/share/faugus-launcher/"</default>
     </key>
     <key name="legendary" type="b">
       <default>true</default>

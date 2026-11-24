@@ -21,7 +21,6 @@
 
 import shlex
 from pathlib import Path
-from sys import platform
 from time import time
 from typing import Any, Optional
 
@@ -118,19 +117,11 @@ class DetailsDialog(Adw.Dialog):
         # As in software
         exe_name = _("program")
 
-        if platform == "win32":
-            exe_name += ".exe"
-            # Translate this string as you would translate "path to {}"
-            exe_path = _("C:\\path\\to\\{}").format(exe_name)
-            # Translate this string as you would translate "path to {}"
-            file_path = _("C:\\path\\to\\{}").format(file_name)
-            command = "start"
-        else:
-            # Translate this string as you would translate "path to {}"
-            exe_path = _("/path/to/{}").format(exe_name)
-            # Translate this string as you would translate "path to {}"
-            file_path = _("/path/to/{}").format(file_name)
-            command = "open" if platform == "darwin" else "xdg-open"
+        # Translate this string as you would translate "path to {}"
+        exe_path = _("/path/to/{}").format(exe_name)
+        # Translate this string as you would translate "path to {}"
+        file_path = _("/path/to/{}").format(file_name)
+        command = "xdg-open"
 
         # pylint: disable=line-too-long
         exec_info_text = _(
@@ -257,7 +248,7 @@ class DetailsDialog(Adw.Dialog):
             sgdb_manager.reset_cancellable()
             sgdb_manager.process_game(self.game, {}, self.update_cover_callback)
 
-        self.game_cover.pictures.remove(self.cover)
+        self.game_cover.remove_picture(self.cover)
 
         self.close()
         shared.win.show_details_page(self.game)

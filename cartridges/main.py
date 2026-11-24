@@ -17,7 +17,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import json
+import logging
 import lzma
 import shlex
 import sys
@@ -36,8 +36,10 @@ from gi.repository import Adw, Gio, GLib, Gtk
 from cartridges import shared
 from cartridges.details_dialog import DetailsDialog
 from cartridges.game import Game
+from cartridges.gamepad import GamepadController
 from cartridges.importer.bottles_source import BottlesSource
 from cartridges.importer.desktop_source import DesktopSource
+from cartridges.importer.faugus_source import FaugusSource
 from cartridges.importer.flatpak_source import FlatpakSource
 from cartridges.importer.heroic_source import HeroicSource
 from cartridges.importer.importer import Importer  # yo dawg
@@ -47,6 +49,7 @@ from cartridges.importer.lutris_source import LutrisSource
 from cartridges.importer.retroarch_source import RetroarchSource
 from cartridges.importer.steam_source import SteamSource
 from cartridges.logging.setup import log_system_info, setup_logging
+from cartridges.platforms import client_of, open_client
 from cartridges.preferences import CartridgesPreferences
 from cartridges.store.managers.cover_manager import CoverManager
 from cartridges.store.managers.display_manager import DisplayManager
@@ -54,6 +57,12 @@ from cartridges.store.managers.file_manager import FileManager
 from cartridges.store.managers.sgdb_manager import SgdbManager
 from cartridges.store.managers.steam_api_manager import SteamAPIManager
 from cartridges.store.store import Store
+from cartridges.utils.json_file import (
+    is_game_file,
+    is_valid_game_data,
+    read_json,
+    write_json_atomic,
+)
 from cartridges.utils.run_executable import run_executable
 from cartridges.window import CartridgesWindow
 
@@ -62,6 +71,7 @@ class CartridgesApplication(Adw.Application):
     state = shared.AppState.DEFAULT
     win: CartridgesWindow
     init_search_term: Optional[str] = None
+    gamepad: Optional[GamepadController] = None
 
     def __init__(self) -> None:
         shared.store = Store()
@@ -86,10 +96,6 @@ class CartridgesApplication(Adw.Application):
         launch.arg_description = "GAME_ID"
 
         self.add_main_option_entries((search, launch))
-
-        if sys.platform.startswith("darwin"):
-            if settings := Gtk.Settings.get_default():
-                settings.props.gtk_decoration_layout = "close,minimize,maximize:"
 
     def do_activate(self) -> None:  # pylint: disable=arguments-differ
         """Called on app creation"""
@@ -122,6 +128,7 @@ class CartridgesApplication(Adw.Application):
         self.state = shared.AppState.LOAD_FROM_DISK
         self.load_games_from_disk()
         self.state = shared.AppState.DEFAULT
+        shared.win.flush_game_updates()
         shared.win.create_source_rows()
 
         # Add rest of the managers for game imports
@@ -138,6 +145,8 @@ class CartridgesApplication(Adw.Application):
                 ("preferences", ("<primary>comma",)),
                 ("launch_game",),
                 ("hide_game",),
+                ("show_game_details",),
+                ("open_game_client",),
                 ("edit_game",),
                 ("add_game", ("<primary>n",)),
                 ("import", ("<primary>i",)),
@@ -176,6 +185,10 @@ class CartridgesApplication(Adw.Application):
 
         shared.win.present()
 
+        if self.gamepad is None:
+            self.gamepad = GamepadController(self)
+            self.gamepad.start()
+
         if shared.schema.get_boolean("auto-import"):
             self.on_import_action()
 
@@ -184,10 +197,8 @@ class CartridgesApplication(Adw.Application):
             self.init_search_term = search.get_string()
         elif game_id := options.lookup_value("launch"):
             try:
-                data = json.load(
-                    (path := shared.games_dir / (game_id.get_string() + ".json")).open(
-                        "r", encoding="utf-8"
-                    )
+                data = read_json(
+                    path := shared.games_dir / (game_id.get_string() + ".json")
                 )
                 executable = (
                     shlex.join(data["executable"])
@@ -199,9 +210,9 @@ class CartridgesApplication(Adw.Application):
                 run_executable(executable)
 
                 data["last_played"] = int(time())
-                json.dump(data, path.open("w", encoding="utf-8"))
+                write_json_atomic(path, data)
 
-            except (IndexError, KeyError, OSError, json.decoder.JSONDecodeError):
+            except (IndexError, KeyError, TypeError, OSError, ValueError):
                 return 1
 
             self.register()
@@ -218,14 +229,28 @@ class CartridgesApplication(Adw.Application):
         return -1
 
     def load_games_from_disk(self) -> None:
-        if shared.games_dir.is_dir():
-            for game_file in shared.games_dir.iterdir():
-                try:
-                    data = json.load(game_file.open())
-                except (OSError, json.decoder.JSONDecodeError):
-                    continue
-                game = Game(data)
-                shared.store.add_game(game, {"skip_save": True})
+        if not shared.games_dir.is_dir():
+            return
+
+        loaded = 0
+        for game_file in shared.games_dir.iterdir():
+            if not is_game_file(game_file):
+                continue
+            try:
+                data = read_json(game_file)
+            except (OSError, ValueError):  # ValueError covers bad JSON/UTF-8
+                logging.warning("Skipping unreadable game file %s", game_file)
+                continue
+            if not is_valid_game_data(data):
+                logging.warning("Skipping invalid game file %s", game_file)
+                continue
+            # Sorting by date needs it; very old/hand-edited files may lack it
+            data.setdefault("added", 0)
+            game = Game(data)
+            shared.store.add_game(game, {"skip_save": True})
+            loaded += 1
+
+        logging.debug("Loaded %d game files from disk", loaded)
 
     def get_source_name(self, source_id: str) -> Any:
         if source_id == "all":
@@ -260,6 +285,7 @@ class CartridgesApplication(Adw.Application):
         )
         about.set_developers(
             (
+                "Nergalzin https://github.com/nergalzin",
                 "kramo https://kramo.page",
                 "Geoffrey Coulaud https://geoffrey-coulaud.fr",
                 "Rilic https://rilic.red",
@@ -271,8 +297,10 @@ class CartridgesApplication(Adw.Application):
                 "Sabri Ünal https://github.com/sabriunal",
             )
         )
-        about.set_designers(("kramo https://kramo.page",))
-        about.set_copyright("© 2022-2024 kramo")
+        about.set_designers(
+            ("Nergalzin https://github.com/nergalzin", "kramo https://kramo.page")
+        )
+        about.set_copyright("© 2026 Nergalzin, © 2022-2024 kramo")
         # Translators: Replace this with Your Name, Your Name <your.email@example.com>, or Your Name https://your-site.com for it to show up in the About dialog.
         about.set_translator_credits(_("translator-credits"))
         about.set_debug_info(debug_str)
@@ -310,6 +338,19 @@ class CartridgesApplication(Adw.Application):
     def on_hide_game_action(self, *_args: Any) -> None:
         shared.win.active_game.toggle_hidden()
 
+    def on_show_game_details_action(self, *_args: Any) -> None:
+        shared.win.show_details_page(shared.win.active_game)
+
+    def on_open_game_client_action(self, *_args: Any) -> None:
+        game = shared.win.active_game
+        if (client := client_of(game)) and open_client(game):
+            toast = Adw.Toast.new(
+                # The variable is the name of an app, like Steam
+                _("Opening {}…").format(client.name)
+            )
+            toast.set_timeout(2)
+            shared.win.toast_overlay.add_toast(toast)
+
     def on_edit_game_action(self, *_args: Any) -> None:
         DetailsDialog(shared.win.active_game).present(shared.win)
 
@@ -324,6 +365,9 @@ class CartridgesApplication(Adw.Application):
 
         if shared.schema.get_boolean("lutris"):
             shared.importer.add_source(LutrisSource())
+
+        if shared.schema.get_boolean("faugus"):
+            shared.importer.add_source(FaugusSource())
 
         if shared.schema.get_boolean("steam"):
             shared.importer.add_source(SteamSource())
@@ -392,11 +436,7 @@ class CartridgesApplication(Adw.Application):
             if action[1:2]:
                 self.set_accels_for_action(
                     f"app.{action[0]}" if scope == self else f"win.{action[0]}",
-                    (
-                        tuple(s.replace("<primary>", "<meta>") for s in action[1])
-                        if sys.platform.startswith("darwin")
-                        else action[1]
-                    ),
+                    action[1],
                 )
 
             scope.add_action(simple_action)

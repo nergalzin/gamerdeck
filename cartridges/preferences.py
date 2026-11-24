@@ -24,6 +24,7 @@ import re
 from pathlib import Path
 from shutil import rmtree
 from sys import platform
+from threading import Thread
 from typing import Any, Callable, Optional
 
 from gi.repository import Adw, Gio, GLib, Gtk
@@ -33,6 +34,7 @@ from cartridges.errors.friendly_error import FriendlyError
 from cartridges.game import Game
 from cartridges.importer.bottles_source import BottlesSource
 from cartridges.importer.desktop_source import DesktopSource
+from cartridges.importer.faugus_source import FaugusSource
 from cartridges.importer.flatpak_source import FlatpakSource
 from cartridges.importer.heroic_source import HeroicSource
 from cartridges.importer.itch_source import ItchSource
@@ -43,6 +45,7 @@ from cartridges.importer.retroarch_source import RetroarchSource
 from cartridges.importer.source import Source
 from cartridges.importer.steam_source import SteamSource
 from cartridges.store.managers.sgdb_manager import SgdbManager
+from cartridges.utils import updater
 from cartridges.utils.create_dialog import create_dialog
 
 
@@ -54,10 +57,19 @@ class CartridgesPreferences(Adw.PreferencesDialog):
     import_page: Adw.PreferencesPage = Gtk.Template.Child()
     sgdb_page: Adw.PreferencesPage = Gtk.Template.Child()
 
+    updates_group: Adw.PreferencesGroup = Gtk.Template.Child()
+    update_row: Adw.ActionRow = Gtk.Template.Child()
+    update_button: Gtk.Button = Gtk.Template.Child()
+    update_spinner: Adw.Spinner = Gtk.Template.Child()
+
     sources_group: Adw.PreferencesGroup = Gtk.Template.Child()
 
     exit_after_launch_switch: Adw.SwitchRow = Gtk.Template.Child()
+    show_continue_playing_switch: Adw.SwitchRow = Gtk.Template.Child()
     cover_launches_game_switch: Adw.SwitchRow = Gtk.Template.Child()
+    protondb_switch: Adw.SwitchRow = Gtk.Template.Child()
+    hints_mode_row: Adw.ComboRow = Gtk.Template.Child()
+    hints_style_row: Adw.ComboRow = Gtk.Template.Child()
     high_quality_images_switch: Adw.SwitchRow = Gtk.Template.Child()
 
     auto_import_switch: Adw.SwitchRow = Gtk.Template.Child()
@@ -72,6 +84,10 @@ class CartridgesPreferences(Adw.PreferencesDialog):
     lutris_data_file_chooser_button: Gtk.Button = Gtk.Template.Child()
     lutris_import_steam_switch: Adw.SwitchRow = Gtk.Template.Child()
     lutris_import_flatpak_switch: Adw.SwitchRow = Gtk.Template.Child()
+
+    faugus_expander_row: Adw.ExpanderRow = Gtk.Template.Child()
+    faugus_data_action_row: Adw.ActionRow = Gtk.Template.Child()
+    faugus_data_file_chooser_button: Gtk.Button = Gtk.Template.Child()
 
     heroic_expander_row: Adw.ExpanderRow = Gtk.Template.Child()
     heroic_config_action_row: Adw.ActionRow = Gtk.Template.Child()
@@ -149,6 +165,18 @@ class CartridgesPreferences(Adw.PreferencesDialog):
         # General
         self.remove_all_games_button_row.connect("activated", self.remove_all_games)
 
+        # Updates (only for an installation made by scripts/install-source.sh)
+        self.update_folder = updater.source_dir()
+        self.updates_group.set_visible(self.update_folder is not None)
+        if self.update_folder:
+            self.update_row.set_subtitle(
+                # The variable is a version number, like 1.1.0
+                _("Installed version {}. Downloads the newest one from GitHub.").format(
+                    updater.source_version(self.update_folder)
+                )
+            )
+            self.update_button.connect("clicked", self.on_update_clicked)
+
         # Debug
         if shared.PROFILE == "development":
             self.reset_button_row.set_visible(True)
@@ -157,6 +185,7 @@ class CartridgesPreferences(Adw.PreferencesDialog):
         # Sources settings
         for source_class in (
             BottlesSource,
+            FaugusSource,
             FlatpakSource,
             HeroicSource,
             ItchSource,
@@ -236,8 +265,10 @@ class CartridgesPreferences(Adw.PreferencesDialog):
         self.bind_switches(
             {
                 "exit-after-launch",
+                "show-continue-playing",
                 "cover-launches-game",
                 "high-quality-images",
+                "protondb",
                 "auto-import",
                 "remove-missing",
                 "lutris-import-steam",
@@ -254,6 +285,12 @@ class CartridgesPreferences(Adw.PreferencesDialog):
             }
         )
 
+        # Controller hints: the position in the list is the value in the settings
+        self.bind_combo_row(self.hints_mode_row, "hints-mode", ("auto", "always", "never"))
+        self.bind_combo_row(
+            self.hints_style_row, "hints-style", ("auto", "xbox", "playstation")
+        )
+
         def set_sgdb_sensitive(widget: Adw.EntryRow) -> None:
             if not widget.get_text():
                 shared.schema.set_boolean("sgdb", False)
@@ -266,8 +303,68 @@ class CartridgesPreferences(Adw.PreferencesDialog):
     def set_is_open(self, is_open: bool) -> None:
         self.__class__.is_open = is_open
 
+    def on_update_clicked(self, *_args: Any) -> None:
+        """Check for a newer version and install it, without freezing the window"""
+        folder = self.update_folder
+        if folder is None:
+            return
+        self.update_button.set_sensitive(False)
+        self.update_spinner.set_visible(True)
+        self.add_toast(Adw.Toast.new(_("Looking for a new version…")))
+
+        def work() -> None:
+            status = updater.check(folder)
+            if status.ok and status.code == updater.UPDATE_AVAILABLE:
+                GLib.idle_add(
+                    self.add_toast, Adw.Toast.new(_("Updating… this can take a minute"))
+                )
+                result = updater.update(folder)
+            else:
+                result = status
+            GLib.idle_add(self.on_update_done, result, status.code == updater.UPDATE_AVAILABLE)
+
+        Thread(target=work, daemon=True).start()
+
+    def on_update_done(self, result: updater.UpdateResult, was_available: bool) -> None:
+        self.update_button.set_sensitive(True)
+        self.update_spinner.set_visible(False)
+        if not result.ok:
+            dialog = Adw.AlertDialog.new(
+                _("Could not update"), result.output.strip()[-1200:] or _("Unknown error")
+            )
+            dialog.add_response("close", _("Close"))
+            dialog.present(self)
+            return
+        if not was_available:
+            self.add_toast(Adw.Toast.new(_("Gamerdeck is up to date")))
+            return
+        assert self.update_folder
+        dialog = Adw.AlertDialog.new(
+            _("Updated"),
+            # The variable is a version number, like 1.1.0
+            _("Gamerdeck {} is installed. Close the app and open it again to use it.").format(
+                updater.source_version(self.update_folder)
+            ),
+        )
+        dialog.add_response("close", _("OK"))
+        dialog.present(self)
+
     def get_switch(self, setting: str) -> Any:
         return getattr(self, f'{setting.replace("-", "_")}_switch')
+
+    @staticmethod
+    def bind_combo_row(row: Adw.ComboRow, key: str, values: tuple[str, ...]) -> None:
+        """Keep a combo row and a string setting in sync"""
+        try:
+            row.set_selected(values.index(shared.schema.get_string(key)))
+        except ValueError:
+            row.set_selected(0)
+
+        def selected_changed(*_args: Any) -> None:
+            if 0 <= (index := row.get_selected()) < len(values):
+                shared.schema.set_string(key, values[index])
+
+        row.connect("notify::selected", selected_changed)
 
     def bind_switches(self, settings: set[str]) -> None:
         for setting in settings:

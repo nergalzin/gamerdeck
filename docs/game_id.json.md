@@ -27,7 +27,7 @@ The following attributes are saved:
 
 The date at which the game was added.
 
-Cartridges will set the value for itself. Don't touch it.
+Gamerdeck will set the value for itself. Don't touch it.
 
 Stored as a Unix time stamp.
 
@@ -35,7 +35,7 @@ Stored as a Unix time stamp.
 
 The executable to run when launching a game.
 
-If the source has a URL handler, using that is preferred. In that case, the value should be `"xdg-open url://example/url"` for Linux, `"start url://example/url"` for Windows and `"open url://example/url"` for macOS.
+If the source has a URL handler, using that is preferred. In that case, the value should be `"xdg-open url://example/url"`.
 
 Stored as either a string (preferred) or an argument vector to be passed to the shell through [subprocess.Popen](https://docs.python.org/3/library/subprocess.html#popen-constructor).
 
@@ -65,9 +65,9 @@ Stored as a boolean.
 
 ### last_played
 
-The date at which the game was last launched from Cartridges.
+The date at which the game was last launched from Gamerdeck.
 
-Cartridges will set the value for itself. Don't touch it.
+Gamerdeck will set the value for itself. Don't touch it.
 
 Stored as a Unix time stamp. 0 if the game hasn't been played yet.
 
@@ -91,7 +91,7 @@ Stored as a string.
 
 Whether or not a game has been removed.
 
-Cartridges will set the value for itself. Don't touch it.
+Gamerdeck will set the value for itself. Don't touch it.
 
 Stored as a boolean.
 
@@ -111,6 +111,6 @@ Stored as a boolean.
 
 The version number of the [game_id].json specification.
 
-Cartridges will set the value for itself. Don't touch it.
+Gamerdeck will set the value for itself. Don't touch it.
 
 Stored as a number.

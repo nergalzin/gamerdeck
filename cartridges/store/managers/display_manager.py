@@ -32,30 +32,16 @@ class DisplayManager(Manager):
     signals = {"update-ready"}
 
     def main(self, game: Game, _additional_data: dict) -> None:
-        if game.get_parent():
-            game.get_parent().get_parent().remove(game)
-            if game.get_parent():
-                game.get_parent().set_child()
+        # Covers are created without decoding anything: images are loaded
+        # when a card showing them scrolls into view
+        if (game_cover := shared.win.game_covers.get(game.game_id)) is None:
+            game_cover = GameCover(path=game.get_cover_path())
+            shared.win.game_covers[game.game_id] = game_cover
+        game.game_cover = game_cover
 
-        game.menu_button.set_menu_model(
-            game.hidden_game_options if game.hidden else game.game_options
-        )
-
-        game.title.set_label(game.name)
-
-        game.menu_button.get_popover().connect(
-            "notify::visible", game.toggle_play, None
-        )
-        game.menu_button.get_popover().connect(
-            "notify::visible", shared.win.set_active_game, game
-        )
-
-        if game.game_id in shared.win.game_covers:
-            game.game_cover = shared.win.game_covers[game.game_id]
-            game.game_cover.add_picture(game.cover)
-        else:
-            game.game_cover = GameCover({game.cover}, game.get_cover_path())
-            shared.win.game_covers[game.game_id] = game.game_cover
+        # Refresh the card if the game is currently on screen
+        if game.widget:
+            game.widget.sync()
 
         if (
             shared.win.navigation_view.get_visible_page() == shared.win.details_page
@@ -63,14 +49,8 @@ class DisplayManager(Manager):
         ):
             shared.win.show_details_page(game)
 
-        if not game.removed and not game.blacklisted:
-            if game.hidden:
-                shared.win.hidden_library.append(game)
-            else:
-                shared.win.library.append(game)
-            game.get_parent().set_focusable(False)
-
-        shared.win.set_library_child()
+        # Add, refresh or remove the game in the library views (batched)
+        shared.win.queue_game_update(game)
 
         if shared.win.get_application().state == shared.AppState.DEFAULT:
-            shared.win.create_source_rows()
+            shared.win.queue_create_source_rows()
