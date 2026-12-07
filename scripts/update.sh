@@ -4,7 +4,7 @@
 #   scripts/update.sh                 downloads the newest version and installs it
 #   scripts/update.sh --check         only tells whether there is a newer version
 #                                     (exit code 0: up to date, 10: update available)
-#   scripts/update.sh --reinstall     installs again even if nothing new was downloaded
+#   scripts/update.sh --reinstall     accepted as an explicit reinstall request
 #   scripts/update.sh --prefix DIR    if you installed in DIR instead of ~/.local
 #   scripts/update.sh --force         passed on to install-source.sh
 #
@@ -50,7 +50,7 @@ if [ "$CHECK" = yes ]; then
         echo "A new version is available ($BEHIND new changes)."
         exit 10
     fi
-    echo "Gamerdeck is up to date (version $(version))."
+    echo "No newer source version is available (version $(version))."
     exit 0
 fi
 
@@ -58,8 +58,7 @@ if [ "$BEHIND" -gt 0 ]; then
     say "Downloading $BEHIND new changes"
     git pull --ff-only --quiet || die "Could not apply the new version. You changed files of the folder $ROOT and they conflict: save them (git stash) and run this script again."
 elif [ "$REINSTALL" = no ]; then
-    echo "Gamerdeck is already up to date (version $(version)). Use --reinstall to install it again."
-    exit 0
+    say "Reinstalling current version ($(version)); there are no new source changes"
 fi
 
 # A bash that is not the first python3 of the PATH (a virtual environment, for

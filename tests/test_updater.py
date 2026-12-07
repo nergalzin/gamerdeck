@@ -77,11 +77,11 @@ class UpdateScriptTests(unittest.TestCase):
         self.assertEqual(updater.source_version(self.clone), "1.1.0")
         self.assertEqual(self.installed(), [f"--prefix {self.prefix}"])
 
-    def test_nothing_new_installs_nothing(self):
+    def test_nothing_new_reinstalls_current_source(self):
         result = updater.update(self.clone, self.prefix)
         self.assertTrue(result.ok, result.output)
-        self.assertIn("already up to date", result.output)
-        self.assertEqual(self.installed(), [])
+        self.assertIn("Reinstalling current version", result.output)
+        self.assertEqual(self.installed(), [f"--prefix {self.prefix}"])
 
     def test_local_changes_that_conflict_give_a_clear_error(self):
         self.publish("1.1.0")

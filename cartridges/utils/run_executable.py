@@ -20,12 +20,25 @@
 import logging
 import os
 import subprocess
-from shlex import quote
+from shlex import quote, split
 
 from cartridges import shared
 
 
+def desktop_launch_command(executable: str) -> str:
+    """Launch a manually added desktop entry through the desktop system."""
+    try:
+        words = split(executable)
+    except ValueError:
+        return executable
+
+    if len(words) == 1 and words[0].lower().endswith(".desktop"):
+        return "gio launch " + quote(words[0])
+    return executable
+
+
 def run_executable(executable) -> None:
+    executable = desktop_launch_command(executable)
     args = (
         "flatpak-spawn --host /bin/sh -c " + quote(executable)  # Flatpak
         if os.getenv("FLATPAK_ID") == shared.APP_ID
