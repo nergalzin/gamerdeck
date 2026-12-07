@@ -175,9 +175,15 @@ class DesktopSourceTests(unittest.TestCase):
         shutil.rmtree(data, ignore_errors=True)
         (data / "applications").mkdir(parents=True)
         for file_name, (name, exec_, categories) in APPLICATIONS.items():
+            try_exec = ""
+            if file_name == "gt4.desktop":
+                executable = data / "Gran Turismo 4 executable"
+                executable.write_text("#!/bin/sh\nexit 0\n")
+                executable.chmod(0o755)
+                try_exec = f"TryExec={executable}\n"
             (data / "applications" / file_name).write_text(
                 f"[Desktop Entry]\nType=Application\nName={name}\nExec={exec_}\n"
-                f"Categories={categories}\n"
+                f"{try_exec}Categories={categories}\n"
             )
 
         real = (shared.host_data_dir, GLib.get_system_data_dirs, getattr(shared, "win", None))

@@ -97,7 +97,9 @@ class DesktopSourceIterable(SourceIterable):
                     continue
 
                 try:
-                    try_exec = "which " + keyfile.get_string("Desktop Entry", "TryExec")
+                    try_exec = "which " + shlex.quote(
+                        keyfile.get_string("Desktop Entry", "TryExec")
+                    )
                     if not self.check_command(try_exec):
                         continue
 
